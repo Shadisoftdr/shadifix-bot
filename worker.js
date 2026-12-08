@@ -27,7 +27,20 @@ export default {async fetch(req,env){
  if(!env.DB||!env.BOT_TOKEN||!env.WEBHOOK_SECRET||!env.ADMIN_CHAT_ID)return json({error:"Configuration required"},503);
  const db=env.DB,run=(q,...a)=>db.prepare(q).bind(...a).run(),first=(q,...a)=>db.prepare(q).bind(...a).first(),all=async(q,...a)=>(await db.prepare(q).bind(...a).all()).results;
  const api=(m,d)=>telegram(env,m,d);
- if(p==="/setup"&&req.method==="POST"){if(!env.SETUP_SECRET||req.headers.get("Authorization")!=="Bearer "+env.SETUP_SECRET)return json({error:"Forbidden"},403);await api("setWebhook",{url:url.origin+"/webhook",secret_token:env.WEBHOOK_SECRET,allowed_updates:["message","callback_query"]});return json({connected:true})}
+ if(p==="/setup"&&req.method==="GET")return html(shell('<section><h2>تفعيل النظام</h2><form method="post" action="/setup"><label>مفتاح SETUP_SECRET <input type="password" name="secret" required autocomplete="off"></label><button type="submit">تفعيل قاعدة البيانات وتيليغرام</button></form></section>'));
+ if(p==="/setup"&&req.method==="POST"){
+ let secret="";
+ if(req.headers.get("Authorization"))secret=req.headers.get("Authorization").replace(/^Bearer /,"");
+ else {if(req.headers.get("Origin")!==url.origin)return json({error:"Forbidden"},403);try{secret=String((await req.formData()).get("secret")||"")}catch{return json({error:"Invalid form"},400)}}
+ if(!env.SETUP_SECRET||secret!==env.SETUP_SECRET)return html(shell("<section>مفتاح التفعيل غير صحيح.</section>"),403);
+ try{
+ await db.batch(["CREATE TABLE IF NOT EXISTS customers(chat_id TEXT PRIMARY KEY,lang TEXT NOT NULL DEFAULT 'ar',step TEXT NOT NULL DEFAULT '',draft TEXT NOT NULL DEFAULT '{}',voice INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL,lang TEXT NOT NULL,model TEXT NOT NULL,service TEXT NOT NULL,description TEXT NOT NULL,delivery TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'received',quote INTEGER,cargo TEXT,warranty_days INTEGER DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE INDEX IF NOT EXISTS tickets_customer ON tickets(chat_id,created_at)","CREATE TABLE IF NOT EXISTS prices(model TEXT NOT NULL,service TEXT NOT NULL,low INTEGER NOT NULL,high INTEGER NOT NULL,PRIMARY KEY(model,service))","CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id TEXT NOT NULL,event TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE TABLE IF NOT EXISTS processed(update_id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP)"].map(sql=>db.prepare(sql)));
+ const bot=await api("getMe",{});
+ await api("setWebhook",{url:"https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook",secret_token:env.WEBHOOK_SECRET,allowed_updates:["message","callback_query"]});
+ const info=await api("getWebhookInfo",{});
+ return html(shell("<section><h2>تم إنشاء الجداول وتسجيل اتصال تيليغرام</h2><p>Bot: @"+esc(bot.username)+"</p><p>Webhook: "+esc(info.url)+"</p><p>جرّب /start داخل البوت. الذكاء الاصطناعي: "+(env.OPENAI_API_KEY?"مفتاح موجود، يحتاج اختبار":"غير مفعّل")+"</p></section>"));
+ }catch{return html(shell("<section>تعذر التفعيل. تحقق من ربط D1 ومفاتيح تيليغرام وإعدادات Worker.</section>"),502)}
+ }
  if(p==="/admin"){
  let auth="";try{auth=atob((req.headers.get("Authorization")||"").replace(/^Basic /,""))}catch{}
  if(!env.ADMIN_PASSWORD||auth!=="admin:"+env.ADMIN_PASSWORD)return new Response("Authentication required",{status:401,headers:{"WWW-Authenticate":'Basic realm="Shadi Fix"',"Cache-Control":"no-store"}});
