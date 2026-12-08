@@ -41,10 +41,12 @@ export default {async fetch(req,env){
  await db.batch(["CREATE TABLE IF NOT EXISTS customers(chat_id TEXT PRIMARY KEY,lang TEXT NOT NULL DEFAULT 'ar',step TEXT NOT NULL DEFAULT '',draft TEXT NOT NULL DEFAULT '{}',voice INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL,lang TEXT NOT NULL,model TEXT NOT NULL,service TEXT NOT NULL,description TEXT NOT NULL,delivery TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'received',quote INTEGER,cargo TEXT,warranty_days INTEGER DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE INDEX IF NOT EXISTS tickets_customer ON tickets(chat_id,created_at)","CREATE TABLE IF NOT EXISTS prices(model TEXT NOT NULL,service TEXT NOT NULL,low INTEGER NOT NULL,high INTEGER NOT NULL,PRIMARY KEY(model,service))","CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id TEXT NOT NULL,event TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE TABLE IF NOT EXISTS processed(update_id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP)"].map(sql=>db.prepare(sql)));
  stage="Telegram getMe";
  const bot=await api("getMe",{});
+ if(String(bot.username||"").toLowerCase()!=="shadifixtrbot")return html(shell("<section>BOT_TOKEN belongs to a different bot. Expected @ShadiFixTRBot.</section>"),409);
  stage="Telegram setWebhook";
  await api("setWebhook",{url:"https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook",secret_token:env.WEBHOOK_SECRET,allowed_updates:["message","callback_query"]});
  stage="Telegram getWebhookInfo";
  const info=await api("getWebhookInfo",{});
+ if(info.url!=="https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook")return html(shell("<section>Webhook URL mismatch.</section>"),502);
  return html(shell("<section><h2>تم إنشاء الجداول وتسجيل اتصال تيليغرام</h2><p>Bot: @"+esc(bot.username)+"</p><p>Webhook: "+esc(info.url)+"</p><p>جرّب /start داخل البوت. الذكاء الاصطناعي: "+(env.OPENAI_API_KEY?"مفتاح موجود، يحتاج اختبار":"غير مفعّل")+"</p></section>"));
  }catch(e){const safe=/^Telegram (getMe|setWebhook|getWebhookInfo) HTTP \d+ API \d+$/.test(e.message)?e.message:"Operation failed";return html(shell("<section>تعذر التفعيل: "+esc(stage)+"<p>"+esc(safe)+"</p></section>"),502)}
  }
@@ -83,7 +85,8 @@ export default {async fetch(req,env){
  const menu=()=>send(l.menu,[btn(l.repair,"repair"),btn(l.track,"track"),btn(l.ask,"ai"),btn(l.lang,"language"),btn(l.voice,"voice")]);
  const language=()=>send("العربية | Türkçe",[btn("العربية","lang:ar"),btn("Türkçe","lang:tr")]);
  const track=async()=>{const rows=await all("SELECT * FROM tickets WHERE chat_id=? ORDER BY created_at DESC LIMIT 10",id);await send(rows.length?rows.map(t=>t.id+" | "+t.model+" | "+(statuses[t.status]?.[c.lang==="tr"?1:0]||t.status)+(t.quote===null?"":" | "+t.quote+" TL")+(t.cargo?" | Kargo: "+t.cargo:"")+(t.warranty_days?" | "+t.warranty_days+" days":"")).join("\n"):l.none)};
- const t=String(m.text||"").trim();
+ const raw=String(m.text||"").trim();
+ const t=/^\/(start|language|cancel|track|delete)(?:@ShadiFixTRBot)?(?:\s|$)/i.test(raw)?raw.match(/^\/[a-z]+/i)[0].toLowerCase():raw;
  if(q){
  await api("answerCallbackQuery",{callback_query_id:q.id});const [a,b,v]=String(q.data||"").split(":");
  if(a==="lang"&&labels[b]){await run("UPDATE customers SET lang=?,step='',draft='{}' WHERE chat_id=?",b,id);c.lang=b;l=labels[b];await menu()}
@@ -97,12 +100,12 @@ export default {async fetch(req,env){
  else if(a==="confirm"&&c.step==="confirm"){
  const ref="SF-"+crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();
  await db.batch([db.prepare("INSERT INTO tickets(id,chat_id,lang,model,service,description,delivery) VALUES(?,?,?,?,?,?,?)").bind(ref,id,c.lang,d.model,d.service,d.desc,d.delivery),db.prepare("INSERT INTO history(ticket_id,event) VALUES(?,?)").bind(ref,"received"),db.prepare("UPDATE customers SET step='',draft='{}' WHERE chat_id=?").bind(id),db.prepare("INSERT OR IGNORE INTO processed(update_id) VALUES(?)").bind(u.update_id)]);
- await send(ref+"\n"+l.price);await api("sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"New repair "+ref+"\n"+d.model+" | "+d.service+" | "+d.delivery});await menu()
+ await send(ref+"\n"+l.price);try{await api("sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"New repair "+ref+"\n"+d.model+" | "+d.service+" | "+d.delivery})}catch{console.warn("Admin notification failed: new repair")}await menu()
  }else if(a==="cancel"){await save("");await menu()}
  else if(["approve","reject"].includes(a)&&validId(b)&&/^\d+$/.test(v||"")){
  const st=a==="approve"?"approved":"rejected";
  const result=await run("UPDATE tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND chat_id=? AND status='quoted' AND quote=?",st,b,id,Number(v));
- if(result.meta.changes){await run("INSERT INTO history(ticket_id,event) VALUES(?,?)",b,st);await send(b+" | "+statuses[st][c.lang==="tr"?1:0]);await api("sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:b+" | "+st})}else await track()
+ if(result.meta.changes){await run("INSERT INTO history(ticket_id,event) VALUES(?,?)",b,st);await send(b+" | "+statuses[st][c.lang==="tr"?1:0]);try{await api("sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:b+" | "+st})}catch{console.warn("Admin notification failed: quote response")}}else await track()
  }
  }else if(t==="/start"||t==="/language"){await save("");await language()}
  else if(t==="/cancel"){await save("");await menu()}
@@ -114,5 +117,5 @@ export default {async fetch(req,env){
  else await menu();
  await run("INSERT OR IGNORE INTO processed(update_id) VALUES(?)",u.update_id);
  return json({ok:true});
- }catch{return json({error:"Temporary failure"},502)}
+ }catch(e){console.error("Webhook processing failed", /^Telegram [A-Za-z]+ HTTP \d+ API \d+$/.test(e.message)?e.message:"Database or processing error");return json({error:"Temporary failure"},502)}
 }};
