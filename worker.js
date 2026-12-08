@@ -8,7 +8,7 @@ const norm=x=>String(x).trim().toLowerCase().replace(/\s+/g," ");
 const validId=x=>/^SF-[0-9A-F]{12}$/.test(x||"");
 const html=(s,status=200)=>new Response(s,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
 const shell=(body)=>'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ŞADI FIX AI</title><style>*{box-sizing:border-box}body{background:#0b1424;color:#e8f0f8;font:16px system-ui;margin:auto;padding:24px;max-width:1100px}h1,b{color:#18dccb}section{background:#142538;border:1px solid #29445c;border-radius:16px;padding:20px;margin:15px 0}input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #567;background:#20364a;color:white;max-width:100%;margin:4px}button,a{color:#18dccb}a{display:inline-block;padding:12px}small{color:#b6c8d9}p{overflow-wrap:anywhere}</style><h1>ŞADI FIX AI</h1>'+body+'</html>';
-async function telegram(env,method,data){const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||!j.ok)throw Error("Telegram API");return j.result}
+async function telegram(env,method,data){const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||!j.ok)throw Error("Telegram "+method+" HTTP "+r.status+" API "+(Number(j.error_code)||0));return j.result}
 async function fileBytes(env,id,max){const f=await telegram(env,"getFile",{file_id:id});if(!f.file_path||!f.file_size||f.file_size>max)throw Error("File size");const r=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+f.file_path);if(!r.ok)throw Error("Download");const b=await r.arrayBuffer();if(b.byteLength>max)throw Error("File size");return b}
 function base64(buf){const a=new Uint8Array(buf);let s="";for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s)}
 async function intelligent(env,text,photo,voice,lang){
@@ -24,22 +24,29 @@ async function speak(env,id,text){if(!env.OPENAI_API_KEY)return;const r=await fe
 export default {async fetch(req,env){
  const url=new URL(req.url),p=url.pathname;
  if(p==="/"&&req.method==="GET")return html(shell("<section><h2>Smart Mobile Service</h2><p>صيانة الهواتف • Telefon Tamiri</p><p>تشخيص مبدئي، طلب صيانة ومتابعة الجهاز بالعربية والتركية.</p><a href='https://t.me/ShadiFixTRBot'>Telegram — فتح البوت</a></section><small>لا ترسل كلمات المرور. السعر النهائي بعد الفحص.</small>"));
- if(!env.DB||!env.BOT_TOKEN||!env.WEBHOOK_SECRET||!env.ADMIN_CHAT_ID)return json({error:"Configuration required"},503);
+ if(p!=="/setup"&&(!env.DB||!env.BOT_TOKEN||!env.WEBHOOK_SECRET||!env.ADMIN_CHAT_ID))return json({error:"Configuration required"},503);
  const db=env.DB,run=(q,...a)=>db.prepare(q).bind(...a).run(),first=(q,...a)=>db.prepare(q).bind(...a).first(),all=async(q,...a)=>(await db.prepare(q).bind(...a).all()).results;
  const api=(m,d)=>telegram(env,m,d);
  if(p==="/setup"&&req.method==="GET")return html(shell('<section><h2>تفعيل النظام</h2><form method="post" action="/setup"><label>مفتاح SETUP_SECRET <input type="password" name="secret" required autocomplete="off"></label><button type="submit">تفعيل قاعدة البيانات وتيليغرام</button></form></section>'));
  if(p==="/setup"&&req.method==="POST"){
  let secret="";
  if(req.headers.get("Authorization"))secret=req.headers.get("Authorization").replace(/^Bearer /,"");
- else {if(req.headers.get("Origin")!==url.origin)return json({error:"Forbidden"},403);try{secret=String((await req.formData()).get("secret")||"")}catch{return json({error:"Invalid form"},400)}}
+ else {if(req.headers.get("Origin")&&req.headers.get("Origin")!==url.origin)return json({error:"Forbidden"},403);try{secret=String((await req.formData()).get("secret")||"")}catch{return json({error:"Invalid form"},400)}}
  if(!env.SETUP_SECRET||secret!==env.SETUP_SECRET)return html(shell("<section>مفتاح التفعيل غير صحيح.</section>"),403);
+ let stage="configuration";
  try{
+ const missing=["DB","BOT_TOKEN","WEBHOOK_SECRET","ADMIN_CHAT_ID"].filter(k=>!env[k]);if(missing.length)return html(shell("<section>Missing configuration: "+esc(missing.join(", "))+"</section>"),503);
+ if(!/^[A-Za-z0-9_-]{1,256}$/.test(env.WEBHOOK_SECRET))return html(shell("<section>WEBHOOK_SECRET must contain only A-Z, a-z, 0-9, _ or - (1–256 characters).</section>"),400);
+ stage="D1 initialization";
  await db.batch(["CREATE TABLE IF NOT EXISTS customers(chat_id TEXT PRIMARY KEY,lang TEXT NOT NULL DEFAULT 'ar',step TEXT NOT NULL DEFAULT '',draft TEXT NOT NULL DEFAULT '{}',voice INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL,lang TEXT NOT NULL,model TEXT NOT NULL,service TEXT NOT NULL,description TEXT NOT NULL,delivery TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'received',quote INTEGER,cargo TEXT,warranty_days INTEGER DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE INDEX IF NOT EXISTS tickets_customer ON tickets(chat_id,created_at)","CREATE TABLE IF NOT EXISTS prices(model TEXT NOT NULL,service TEXT NOT NULL,low INTEGER NOT NULL,high INTEGER NOT NULL,PRIMARY KEY(model,service))","CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id TEXT NOT NULL,event TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE TABLE IF NOT EXISTS processed(update_id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP)"].map(sql=>db.prepare(sql)));
+ stage="Telegram getMe";
  const bot=await api("getMe",{});
+ stage="Telegram setWebhook";
  await api("setWebhook",{url:"https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook",secret_token:env.WEBHOOK_SECRET,allowed_updates:["message","callback_query"]});
+ stage="Telegram getWebhookInfo";
  const info=await api("getWebhookInfo",{});
  return html(shell("<section><h2>تم إنشاء الجداول وتسجيل اتصال تيليغرام</h2><p>Bot: @"+esc(bot.username)+"</p><p>Webhook: "+esc(info.url)+"</p><p>جرّب /start داخل البوت. الذكاء الاصطناعي: "+(env.OPENAI_API_KEY?"مفتاح موجود، يحتاج اختبار":"غير مفعّل")+"</p></section>"));
- }catch{return html(shell("<section>تعذر التفعيل. تحقق من ربط D1 ومفاتيح تيليغرام وإعدادات Worker.</section>"),502)}
+ }catch(e){const safe=/^Telegram (getMe|setWebhook|getWebhookInfo) HTTP \d+ API \d+$/.test(e.message)?e.message:"Operation failed";return html(shell("<section>تعذر التفعيل: "+esc(stage)+"<p>"+esc(safe)+"</p></section>"),502)}
  }
  if(p==="/admin"){
  let auth="";try{auth=atob((req.headers.get("Authorization")||"").replace(/^Basic /,""))}catch{}
