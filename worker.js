@@ -1,12 +1,13 @@
 const labels={ar:{menu:"أهلاً بك في ŞADI FIX. اختر الخدمة:",repair:"🛠 طلب صيانة",track:"📦 متابعة أجهزتي",ask:"🧠 اسأل الذكاء الاصطناعي",lang:"🌐 اللغة",voice:"🎙 تبديل الرد الصوتي",model:"اكتب الماركة والموديل بدقة.",service:"اختر نوع العطل.",desc:"صف المشكلة. لا ترسل كلمات مرور أو بيانات حساسة.",delivery:"اختر طريقة التسليم",cargo:"📦 كارجو",shop:"🏪 المركز",confirm:"✅ تأكيد الطلب",cancel:"❌ إلغاء",none:"لا توجد طلبات.",consent:"سيُحفظ وصف العطل ومعرف تيليغرام لإدارة الصيانة. الصور والصوت المرسل للتحليل قد يُعالجان لدى مزود الذكاء الاصطناعي. لا ترسل بيانات خاصة. أرسل /delete لطلب حذف بياناتك.",price:"التكلفة النهائية بعد الفحص وموافقتك.",ai:"أرسل سؤالاً أو صورة أو رسالة صوتية عن العطل.",off:"خدمة الذكاء الاصطناعي غير متاحة الآن. يمكنك تسجيل طلب فحص.",approved:"موافقة على السعر",reject:"رفض السعر"},tr:{menu:"ŞADI FIX'e hoş geldiniz. Hizmet seçin:",repair:"🛠 Servis talebi",track:"📦 Cihazlarım",ask:"🧠 AI danışman",lang:"🌐 Dil",voice:"🎙 Sesli yanıt değiştir",model:"Marka ve tam modeli yazın.",service:"Arıza türünü seçin.",desc:"Arızayı anlatın. Şifre veya hassas veri göndermeyin.",delivery:"Teslimat yöntemini seçin",cargo:"📦 Kargo",shop:"🏪 Servis",confirm:"✅ Talebi onayla",cancel:"❌ İptal",none:"Talep bulunamadı.",consent:"Servis için açıklama ve Telegram kimliği saklanır. Analiz için gönderilen görüntü ve ses AI sağlayıcısında işlenebilir. Özel veri göndermeyin. Silme talebi: /delete.",price:"Kesin fiyat inceleme ve onay sonrası.",ai:"Arıza hakkında soru, fotoğraf veya ses mesajı gönderin.",off:"AI şu anda kullanılamıyor. Servis talebi oluşturabilirsiniz.",approved:"Fiyatı onayla",reject:"Fiyatı reddet"}};
 const services=[["screen","الشاشة","Ekran"],["battery","البطارية","Batarya"],["charge","الشحن","Şarj"],["audio","الصوت والمايك","Ses ve mikrofon"],["camera","الكاميرا","Kamera"],["face","Face ID / بصمة","Face ID / Parmak izi"],["network","الشبكة","Şebeke"],["power","الباور","Güç"],["water","السوائل","Sıvı teması"],["board","البورد","Anakart"],["software","السوفت وير","Yazılım"],["other","أخرى","Diğer"]];
+const guidance={screen:["هل الشاشة مكسورة أم سوداء؟ هل اللمس يعمل؟","Ekran kırık mı, siyah mı? Dokunmatik çalışıyor mu?"],battery:["هل البطارية تنفد بسرعة أو الجهاز ينطفئ؟ إذا كانت منتفخة توقف عن استخدام الجهاز.","Pil hızlı mı bitiyor? Şişme varsa cihazı kullanmayın."],charge:["هل جربت شاحناً وكابلاً سليمين؟ هل يظهر رمز الشحن؟","Sağlam kablo ve adaptör denediniz mi? Şarj simgesi var mı?"],network:["هل المشكلة مع جميع الشرائح؟ هل يظهر لا توجد خدمة؟","Sorun tüm SIM kartlarda mı? Servis yok uyarısı var mı?"],water:["أوقف تشغيل الجهاز ولا تشحنه. متى تعرض للسائل؟","Cihazı kapatın ve şarj etmeyin. Sıvı teması ne zaman oldu?"],power:["هل يظهر أي اهتزاز أو شعار؟ هل تعرض لسقوط؟","Titreşim veya logo var mı? Cihaz düştü mü?"],face:["هل تظهر رسالة خطأ؟ هل سبق إصلاح الشاشة؟","Hata mesajı var mı? Ekran daha önce onarıldı mı?"],audio:["هل المشكلة في المكالمات أم كل التطبيقات؟","Sorun aramalarda mı tüm uygulamalarda mı?"],camera:["أي كاميرا لا تعمل؟ هل تظهر رسالة خطأ؟","Hangi kamera çalışmıyor? Hata mesajı var mı?"],board:["هل الجهاز يسخن أو يعيد التشغيل؟","Cihaz ısınıyor mu veya yeniden başlıyor mu?"],software:["ما رسالة الخطأ؟ هل بدأت بعد تحديث؟","Hata mesajı nedir? Güncelleme sonrası mı başladı?"],other:["متى بدأت المشكلة وما الأعراض؟","Sorun ne zaman başladı, belirtiler neler?"]};
 const statuses={received:["مستلم","Alındı"],inspection:["قيد الفحص","İnceleniyor"],quoted:["بانتظار الموافقة","Onay bekliyor"],approved:["تمت الموافقة","Onaylandı"],rejected:["رفض السعر","Fiyat reddedildi"],parts:["بانتظار قطعة","Parça bekleniyor"],repairing:["قيد الإصلاح","Onarımda"],ready:["جاهز للتسليم","Teslime hazır"],shipped:["تم الشحن","Kargolandı"],delivered:["تم التسليم","Teslim edildi"],cancelled:["ملغى","İptal"]};
 const json=(x,status=200)=>Response.json(x,{status});
 const btn=(text,callback_data)=>[{text,callback_data}];
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm=x=>String(x).trim().toLowerCase().replace(/\s+/g," ");
 const validId=x=>/^SF-[0-9A-F]{12}$/.test(x||"");
-const html=(s,status=200)=>new Response(s,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
+const html=(s,status=200)=>new Response(s,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"same-origin"}});
 const shell=(body)=>'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ŞADI FIX AI</title><style>*{box-sizing:border-box}body{background:#0b1424;color:#e8f0f8;font:16px system-ui;margin:auto;padding:24px;max-width:1100px}h1,b{color:#18dccb}section{background:#142538;border:1px solid #29445c;border-radius:16px;padding:20px;margin:15px 0}input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #567;background:#20364a;color:white;max-width:100%;margin:4px}button,a{color:#18dccb}a{display:inline-block;padding:12px}small{color:#b6c8d9}p{overflow-wrap:anywhere}</style><h1>ŞADI FIX AI</h1>'+body+'</html>';
 async function telegram(env,method,data){const r=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||!j.ok)throw Error("Telegram "+method+" HTTP "+r.status+" API "+(Number(j.error_code)||0));return j.result}
 async function fileBytes(env,id,max){const f=await telegram(env,"getFile",{file_id:id});if(!f.file_path||!f.file_size||f.file_size>max)throw Error("File size");const r=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+f.file_path);if(!r.ok)throw Error("Download");const b=await r.arrayBuffer();if(b.byteLength>max)throw Error("File size");return b}
@@ -31,7 +32,7 @@ export default {async fetch(req,env){
  if(p==="/setup"&&req.method==="POST"){
  let secret="";
  if(req.headers.get("Authorization"))secret=req.headers.get("Authorization").replace(/^Bearer /,"");
- else {if(req.headers.get("Origin")&&req.headers.get("Origin")!==url.origin)return json({error:"Forbidden"},403);try{secret=String((await req.formData()).get("secret")||"")}catch{return json({error:"Invalid form"},400)}}
+ else {if(req.headers.get("Origin")&&req.headers.get("Origin")!=="null"&&req.headers.get("Origin")!==url.origin)return json({error:"Forbidden"},403);try{secret=String((await req.formData()).get("secret")||"")}catch{return json({error:"Invalid form"},400)}}
  if(!env.SETUP_SECRET||secret!==env.SETUP_SECRET)return html(shell("<section>مفتاح التفعيل غير صحيح.</section>"),403);
  let stage="configuration";
  try{
@@ -54,7 +55,7 @@ export default {async fetch(req,env){
  let auth="";try{auth=atob((req.headers.get("Authorization")||"").replace(/^Basic /,""))}catch{}
  if(!env.ADMIN_PASSWORD||auth!=="admin:"+env.ADMIN_PASSWORD)return new Response("Authentication required",{status:401,headers:{"WWW-Authenticate":'Basic realm="Shadi Fix"',"Cache-Control":"no-store"}});
  if(req.method==="POST"){
- if(req.headers.get("Origin")!==url.origin)return json({error:"Origin"},403);
+ if(req.headers.get("Origin")!==url.origin && !(req.headers.get("Origin")==="null"&&req.headers.get("Sec-Fetch-Site")==="same-origin"))return json({error:"Origin"},403);
  const f=await req.formData(),action=f.get("action");
  if(action==="price"){const model=norm(f.get("model")||""),service=String(f.get("service")),low=Number(f.get("low")),high=Number(f.get("high"));if(!model||model.length>100||!services.some(s=>s[0]===service)||!Number.isInteger(low)||!Number.isInteger(high)||low<0||high<low||high>1000000)return json({error:"Invalid price"},400);await run("INSERT INTO prices VALUES(?,?,?,?) ON CONFLICT(model,service) DO UPDATE SET low=excluded.low,high=excluded.high",model,service,low,high)}
  else if(action==="ticket"){
@@ -92,10 +93,10 @@ export default {async fetch(req,env){
  if(a==="lang"&&labels[b]){await run("UPDATE customers SET lang=?,step='',draft='{}' WHERE chat_id=?",b,id);c.lang=b;l=labels[b];await menu()}
  else if(a==="language")await language();
  else if(a==="repair"){await save("model");await send(l.consent+"\n\n"+l.model)}
- else if(a==="track")await track();
+ else if(a==="track"){await track();await menu()}
  else if(a==="ai"){await save("ai");await send(l.consent+"\n\n"+l.ai)}
  else if(a==="voice"){await run("UPDATE customers SET voice=1-voice WHERE chat_id=?",id);await send(c.voice?"Voice OFF":"Voice ON");await menu()}
- else if(a==="service"&&c.step==="service"&&services.some(s=>s[0]===b)){d.service=b;await save("desc",d);await send(l.desc)}
+ else if(a==="service"&&c.step==="service"&&services.some(s=>s[0]===b)){d.service=b;await save("desc",d);await send((guidance[b]?.[c.lang==="tr"?1:0]||l.desc)+"\n\n"+l.desc)}
  else if(a==="delivery"&&c.step==="delivery"&&["cargo","shop"].includes(b)){d.delivery=b;await save("confirm",d);const pr=await first("SELECT low,high FROM prices WHERE model=? AND service=?",norm(d.model),d.service);await send(d.model+"\n"+d.desc+"\n"+(pr?pr.low+"–"+pr.high+" TL\n":"")+l.price,[btn(l.confirm,"confirm"),btn(l.cancel,"cancel")])}
  else if(a==="confirm"&&c.step==="confirm"){
  const ref="SF-"+crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();
@@ -107,12 +108,15 @@ export default {async fetch(req,env){
  const result=await run("UPDATE tickets SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND chat_id=? AND status='quoted' AND quote=?",st,b,id,Number(v));
  if(result.meta.changes){await run("INSERT INTO history(ticket_id,event) VALUES(?,?)",b,st);await send(b+" | "+statuses[st][c.lang==="tr"?1:0]);try{await api("sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:b+" | "+st})}catch{console.warn("Admin notification failed: quote response")}}else await track()
  }
+ else await menu();
  }else if(t==="/start"||t==="/language"){await save("");await language()}
  else if(t==="/cancel"){await save("");await menu()}
  else if(t==="/track")await track();
  else if(t==="/delete"){await save("");await api("sendMessage",{chat_id:env.ADMIN_CHAT_ID,text:"Data deletion request from chat "+id});await send(c.lang==="tr"?"Silme talebiniz iletildi.":"تم إرسال طلب حذف البيانات للإدارة.")}
  else if(c.step==="model"&&t&&t.length<=100){d.model=t;await save("service",d);await send(l.service,services.map(s=>btn(s[c.lang==="tr"?2:1],"service:"+s[0])))}
  else if(c.step==="desc"&&t&&t.length<=1000){d.desc=t;await save("delivery",d);await send(l.delivery,[btn(l.cargo,"delivery:cargo"),btn(l.shop,"delivery:shop")])}
+ else if(c.step==="model"){await send(l.model)}
+ else if(c.step==="desc"){await send(l.desc)}
  else if(c.step==="ai"&&(t||m.photo||m.voice)){try{const answer=await intelligent(env,t||m.caption,m.photo?.at(-1),m.voice,c.lang);await send(answer);if(c.voice)try{await speak(env,id,answer)}catch{}}catch{await send(l.off)}}
  else await menu();
  await run("INSERT OR IGNORE INTO processed(update_id) VALUES(?)",u.update_id);
