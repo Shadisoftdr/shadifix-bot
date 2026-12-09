@@ -22,6 +22,7 @@ async function intelligent(env,text,photo,voice,lang){
  if(!r.ok)throw Error("AI");const j=await r.json();const output=(j.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n");if(!output)throw Error("Empty AI");return output.slice(0,3500)
 }
 async function speak(env,id,text){if(!env.OPENAI_API_KEY)return;const r=await fetch("https://api.openai.com/v1/audio/speech",{method:"POST",headers:{Authorization:"Bearer "+env.OPENAI_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:env.TTS_MODEL||"gpt-4o-mini-tts",voice:"alloy",input:text.slice(0,1500),response_format:"opus"})});if(!r.ok)return;const f=new FormData();f.append("chat_id",String(id));f.append("voice",new Blob([await r.arrayBuffer()],{type:"audio/ogg"}),"reply.ogg");await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendVoice",{method:"POST",body:f})}
+async function webhookToken(secret){if(!secret)throw Error("Missing webhook secret");const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")}
 export default {async fetch(req,env){
  const url=new URL(req.url),p=url.pathname;
  if(p==="/"&&req.method==="GET")return html(shell("<section><h2>Smart Mobile Service</h2><p>صيانة الهواتف • Telefon Tamiri</p><p>تشخيص مبدئي، طلب صيانة ومتابعة الجهاز بالعربية والتركية.</p><a href='https://t.me/ShadiFixTRBot'>Telegram — فتح البوت</a></section><small>لا ترسل كلمات المرور. السعر النهائي بعد الفحص.</small>"));
@@ -37,14 +38,14 @@ export default {async fetch(req,env){
  let stage="configuration";
  try{
  const missing=["DB","BOT_TOKEN","WEBHOOK_SECRET","ADMIN_CHAT_ID"].filter(k=>!env[k]);if(missing.length)return html(shell("<section>Missing configuration: "+esc(missing.join(", "))+"</section>"),503);
- if(!/^[A-Za-z0-9_-]{1,256}$/.test(env.WEBHOOK_SECRET))return html(shell("<section>WEBHOOK_SECRET must contain only A-Z, a-z, 0-9, _ or - (1–256 characters).</section>"),400);
+ const hookToken=await webhookToken(env.WEBHOOK_SECRET);
  stage="D1 initialization";
  await db.batch(["CREATE TABLE IF NOT EXISTS customers(chat_id TEXT PRIMARY KEY,lang TEXT NOT NULL DEFAULT 'ar',step TEXT NOT NULL DEFAULT '',draft TEXT NOT NULL DEFAULT '{}',voice INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS tickets(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL,lang TEXT NOT NULL,model TEXT NOT NULL,service TEXT NOT NULL,description TEXT NOT NULL,delivery TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'received',quote INTEGER,cargo TEXT,warranty_days INTEGER DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE INDEX IF NOT EXISTS tickets_customer ON tickets(chat_id,created_at)","CREATE TABLE IF NOT EXISTS prices(model TEXT NOT NULL,service TEXT NOT NULL,low INTEGER NOT NULL,high INTEGER NOT NULL,PRIMARY KEY(model,service))","CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY AUTOINCREMENT,ticket_id TEXT NOT NULL,event TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)","CREATE TABLE IF NOT EXISTS processed(update_id INTEGER PRIMARY KEY,created_at TEXT DEFAULT CURRENT_TIMESTAMP)"].map(sql=>db.prepare(sql)));
  stage="Telegram getMe";
  const bot=await api("getMe",{});
  if(String(bot.username||"").toLowerCase()!=="shadifixtrbot")return html(shell("<section>BOT_TOKEN belongs to a different bot. Expected @ShadiFixTRBot.</section>"),409);
  stage="Telegram setWebhook";
- await api("setWebhook",{url:"https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook",secret_token:env.WEBHOOK_SECRET,allowed_updates:["message","callback_query"]});
+ await api("setWebhook",{url:"https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook",secret_token:hookToken,allowed_updates:["message","callback_query"]});
  stage="Telegram getWebhookInfo";
  const info=await api("getWebhookInfo",{});
  if(info.url!=="https://shadifix-bot.shadismartnetspeednet.workers.dev/webhook")return html(shell("<section>Webhook URL mismatch.</section>"),502);
@@ -74,7 +75,7 @@ export default {async fetch(req,env){
  return html(shell('<section><h2>لوحة الإدارة</h2><p>آخر '+ts.length+' طلب</p><form method="post"><input type="hidden" name="action" value="price"><input required name="model" placeholder="الموديل الكامل"><select name="service">'+options+'</select><input required type="number" min="0" name="low" placeholder="من TL"><input required type="number" min="0" name="high" placeholder="إلى TL"><button>حفظ التسعير</button></form></section>'+cards))
  }
  if(p!=="/webhook"||req.method!=="POST")return json({error:"Not found"},404);
- if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.WEBHOOK_SECRET)return json({error:"Forbidden"},403);
+ if(req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==await webhookToken(env.WEBHOOK_SECRET))return json({error:"Forbidden"},403);
  try{
  const u=await req.json(),q=u.callback_query,m=q?.message||u.message;if(!m||m.chat.type!=="private"||!Number.isSafeInteger(u.update_id))return json({ok:true});
  if(await first("SELECT update_id FROM processed WHERE update_id=?",u.update_id))return json({ok:true});
